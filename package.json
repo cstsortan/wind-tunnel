@@ -1,0 +1,22 @@
+{
+  "name": "wind-tunnel",
+  "private": true,
+  "version": "1.0.0",
+  "description": "A pocket wind tunnel: draw a shape, watch the air bend around it. Lattice Boltzmann fluid simulation on the GPU, in the browser.",
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "test": "vitest run",
+    "check": "tsc --noEmit && vitest run"
+  },
+  "devDependencies": {
+    "@webgpu/types": "^0.1.74",
+    "playwright": "^1.66.1",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
+  }
+}
