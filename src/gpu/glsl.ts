@@ -1,4 +1,4 @@
-import { MAX_OBJECTS, PI_MAX, RHO_MAX, RHO_MIN, SPONGE_NU, U_MAX } from '../sim/lattice';
+import { MAX_OBJECTS, PI_MAX, RHO_MAX, RHO_MIN, SPONGE_PULL, U_MAX } from '../sim/lattice';
 import { RAMP_ROWS } from './backend';
 
 // WebGL2 shaders. They mirror src/sim/reference.ts line for line; read that first.
@@ -23,12 +23,28 @@ precision highp sampler2D;
 const LATTICE = /* glsl */ `
 uniform sampler2D uG0, uG1, uG2, uMask;
 const ivec2 C[9] = ivec2[9](ivec2(0, 0), ivec2(1, 0), ivec2(0, 1), ivec2(-1, 0), ivec2(0, -1), ivec2(1, 1), ivec2(-1, 1), ivec2(-1, -1), ivec2(1, -1));
-const float WT[9] = float[9](4.0 / 9.0, 1.0 / 9.0, 1.0 / 9.0, 1.0 / 9.0, 1.0 / 9.0, 1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0);
 const int OPP[9] = int[9](0, 3, 4, 1, 2, 7, 8, 5, 6);
 
-float eqDev(int i, float d, vec2 u) {
-  float cu = dot(vec2(C[i]), u);
-  return WT[i] * (d + (1.0 + d) * (3.0 * cu + 4.5 * cu * cu - 1.5 * dot(u, u)));
+// Populations (minus rest weights) from density, velocity and shear stress: see populations() in lattice.ts.
+void populations(float d, vec2 u, float a, float k11, out float o[9]) {
+  float rho = 1.0 + d;
+  float k20 = rho / 3.0 + a, k02 = rho / 3.0 - a;
+  float m10 = rho * u.x, m01 = rho * u.y;
+  float m20 = d / 3.0 + a + rho * u.x * u.x;
+  float m02 = d / 3.0 - a + rho * u.y * u.y;
+  float m11 = k11 + rho * u.x * u.y;
+  float m21 = 2.0 * u.x * k11 + u.y * k20 + rho * u.x * u.x * u.y;
+  float m12 = 2.0 * u.y * k11 + u.x * k02 + rho * u.x * u.y * u.y;
+  float m22 = d / 9.0 - a * a / rho + u.x * u.x * k02 + u.y * u.y * k20 + 4.0 * u.x * u.y * k11 + rho * u.x * u.x * u.y * u.y;
+  o[0] = d - m20 - m02 + m22;
+  o[1] = 0.5 * (m10 + m20 - m12 - m22);
+  o[2] = 0.5 * (m01 + m02 - m21 - m22);
+  o[3] = 0.5 * (-m10 + m20 + m12 - m22);
+  o[4] = 0.5 * (-m01 + m02 + m21 - m22);
+  o[5] = 0.25 * (m11 + m12 + m21 + m22);
+  o[6] = 0.25 * (-m11 - m12 + m21 + m22);
+  o[7] = 0.25 * (m11 - m12 - m21 + m22);
+  o[8] = 0.25 * (-m11 + m12 - m21 + m22);
 }
 float fetchG(int i, ivec2 p) {
   if (i < 4) return texelFetch(uG0, p, 0)[i];
@@ -42,7 +58,7 @@ void fetchCell(ivec2 p, out float g[9]) {
 `;
 
 export const STEP = /* glsl */ `${HEAD}${LATTICE}
-uniform vec4 uP; // wind speed, tau0, smagorinsky, sponge width
+uniform vec4 uP; // wind speed, tau0, smagorinsky, width of the absorbing frame
 layout(location = 0) out vec4 o0;
 layout(location = 1) out vec4 o1;
 layout(location = 2) out vec4 o2;
@@ -57,18 +73,21 @@ void main() {
   float own[9];
   fetchCell(p, own);
 
+  float far[9]; // the plain oncoming wind
+  populations(0.0, vec2(uP.x, 0.0), 0.0, 0.0, far);
+
   // Streaming: pull each population from the neighbour it comes from.
   float f[9];
   f[0] = own[0];
   for (int i = 1; i < 9; i++) {
     ivec2 s = p - C[i];
     if ((bits & (1 << (i - 1))) != 0) f[i] = own[OPP[i]];
-    else if (s.x < 0 || s.y < 0 || s.y >= size.y) f[i] = eqDev(i, 0.0, vec2(uP.x, 0.0));
+    else if (s.x < 0 || s.y < 0 || s.y >= size.y) f[i] = far[i];
     else if (s.x >= size.x) f[i] = own[i];
     else f[i] = fetchG(i, s);
   }
 
-  // Collision: regularised, with a Smagorinsky eddy viscosity.
+  // Collision: cumulant, with a Smagorinsky eddy viscosity.
   float d = 0.0, jx = 0.0, jy = 0.0, sxx = 0.0, syy = 0.0, sxy = 0.0;
   for (int i = 0; i < 9; i++) {
     vec2 c = vec2(C[i]);
@@ -81,24 +100,21 @@ void main() {
   vec2 u = vec2(jx, jy) / rho;
   float speed = length(u);
   if (speed > ${f(U_MAX)}) u *= ${f(U_MAX)} / speed;
-  float pxx = sxx - d / 3.0 - rho * u.x * u.x;
-  float pyy = syy - d / 3.0 - rho * u.y * u.y;
-  float pxy = sxy - rho * u.x * u.y;
-  float pmag = sqrt(pxx * pxx + 2.0 * pxy * pxy + pyy * pyy);
-  if (pmag > ${f(PI_MAX)}) {
-    float k = ${f(PI_MAX)} / pmag;
-    pxx *= k; pyy *= k; pxy *= k; pmag = ${f(PI_MAX)};
+  float a = 0.5 * (sxx - syy - rho * (u.x * u.x - u.y * u.y));
+  float k11 = sxy - rho * u.x * u.y;
+  float stress = sqrt(2.0 * (a * a + k11 * k11));
+  if (stress > ${f(PI_MAX)}) {
+    a *= ${f(PI_MAX)} / stress; k11 *= ${f(PI_MAX)} / stress; stress = ${f(PI_MAX)};
   }
-  float s = max(0.0, (float(p.x) - (float(size.x) - 1.0 - uP.w)) / uP.w);
-  float tau0 = uP.y + 3.0 * ${f(SPONGE_NU)} * s * s;
-  float tau = 0.5 * (tau0 + sqrt(tau0 * tau0 + uP.z * pmag / rho));
+  float tau = 0.5 * (uP.y + sqrt(uP.y * uP.y + uP.z * stress / rho));
   float keep = 1.0 - 1.0 / tau;
   float o[9];
-  for (int i = 0; i < 9; i++) {
-    vec2 c = vec2(C[i]);
-    float neq = WT[i] * 4.5 * ((c.x * c.x - 1.0 / 3.0) * pxx + 2.0 * c.x * c.y * pxy + (c.y * c.y - 1.0 / 3.0) * pyy);
-    o[i] = eqDev(i, d, u) + keep * neq;
-  }
+  populations(d, u, keep * a, keep * k11, o);
+  // Absorbing frame: strongest at the edge of the tunnel, gone uP.w cells in.
+  ivec2 e = min(p, size - 1 - p);
+  float s = max(0.0, (uP.w - float(min(e.x, e.y))) / max(uP.w, 1.0));
+  float pull = ${f(SPONGE_PULL)} * s * s;
+  for (int i = 0; i < 9; i++) o[i] += pull * (far[i] - o[i]);
   o0 = vec4(o[0], o[1], o[2], o[3]);
   o1 = vec4(o[4], o[5], o[6], o[7]);
   o2 = vec4(o[8], 0.0, 0.0, 1.0);
@@ -158,7 +174,7 @@ export const FORCE_COLUMNS = MAX_OBJECTS;
  */
 export const DYE = /* glsl */ `${HEAD}
 uniform sampler2D uDye, uMacro, uMask, uRamps;
-uniform vec4 uA; // steps since last draw, time, number of smoke lines, fade
+uniform vec4 uA; // steps since last draw, distance the wind has blown, number of smoke lines, fade
 in vec2 vUv;
 out vec4 o;
 
@@ -196,10 +212,10 @@ void main() {
   float t = vUv.y * uA.z;
   float k = floor(t);
   float off = (fract(t) - 0.5) * grid.y / uA.z; // cells from the middle of the nearest smoke line
-  float puff = 0.72 + 0.28 * sin(6.2832 * (uA.y * 0.9 + hash(k)));
+  float puff = mix(0.42, 1.0, smoothstep(-0.5, 0.5, sin(6.2832 * (uA.y / 46.0 + hash(k)))));
   float line = exp(-off * off / 0.9) * puff;
   vec3 tint = texture(uRamps, vec2((k + 0.5) / uA.z, 0.5 / ${RAMP_ROWS}.0)).rgb;
-  float inlet = 1.0 - smoothstep(1.0, 3.0, vUv.x * grid.x);
+  float inlet = max(1.0 - smoothstep(1.0, 3.0, vUv.x * grid.x), step(uA.w, 0.0)); // fade 0: lines everywhere
   o = mix(dye, vec4(tint * line, line), inlet);
 }`;
 

@@ -1,8 +1,8 @@
-import { CX, CY, MAX_OBJECTS, OPP, PI_MAX, RHO_MAX, RHO_MIN, SPONGE_NU, U_MAX, WT, equilibriumDev } from './lattice';
+import { CX, CY, MAX_OBJECTS, OPP, PI_MAX, RHO_MAX, RHO_MIN, SPONGE_PULL, U_MAX, equilibriumDev, populations } from './lattice';
 import type { StepParams } from './lattice';
 
 // Local names: imported bindings are slow to read in hot loops under the test runner.
-const cx = CX, cy = CY, wt = WT, opp = OPP, eq = equilibriumDev;
+const cx = CX, cy = CY, opp = OPP;
 
 /**
  * The simulation on the CPU, written for clarity rather than speed.
@@ -25,12 +25,13 @@ export class ReferenceSim {
 
   /** Fill the tunnel with uniform flow. */
   reset(ux = 0, uy = 0): void {
-    for (let i = 0; i < 9; i++) this.g.fill(eq(i, 0, ux, uy), i * this.n, (i + 1) * this.n);
+    for (let i = 0; i < 9; i++) this.g.fill(equilibriumDev(i, 0, ux, uy), i * this.n, (i + 1) * this.n);
   }
 
   /** One time step: pull populations from the neighbours (streaming), then collide. */
   step(mask: Uint8Array, p: StepParams): void {
     const { w, h, n, g, next, f } = this;
+    const far = populations(new Float64Array(9), 0, p.uIn, 0); // the plain oncoming wind
     for (let y = 0; y < h; y++) {
       for (let x = 0; x < w; x++) {
         const cell = y * w + x;
@@ -44,11 +45,11 @@ export class ReferenceSim {
           const sx = x - cx[i];
           const sy = y - cy[i];
           if (bits & (1 << (i - 1))) f[i] = g[opp[i] * n + cell]; // bounce back off a wall
-          else if (sx < 0 || sy < 0 || sy >= h) f[i] = eq(i, 0, p.uIn, 0); // inlet and far field
+          else if (sx < 0 || sy < 0 || sy >= h) f[i] = far[i]; // inlet and far field
           else if (sx >= w) f[i] = g[i * n + cell]; // outlet: nothing changes across it
           else f[i] = g[i * n + sy * w + sx];
         }
-        const out = collide(f, x, w, p);
+        const out = collide(f, far, x, y, w, h, p);
         for (let i = 0; i < 9; i++) next[i * n + cell] = out[i];
       }
     }
@@ -100,12 +101,14 @@ export class ReferenceSim {
 const out9 = new Float64Array(9);
 
 /**
- * Regularised collision with a Smagorinsky eddy viscosity.
- * Only the part of the populations that carries stress is kept, then relaxed
- * towards equilibrium; where the flow is strained hard the viscosity goes up,
- * standing in for the small eddies the grid cannot resolve.
+ * Collision: the air in a cell relaxes towards equilibrium. Density and momentum are
+ * kept; the shear stress decays at a rate set by the viscosity; everything finer is
+ * reset (see `populations`). Where the flow is strained hard the viscosity goes up
+ * (Smagorinsky), standing in for the eddies the grid is too coarse to hold.
+ *
+ * `far` is the plain oncoming wind, which the air is nudged towards near the tunnel's edges.
  */
-export function collide(f: ArrayLike<number>, x: number, w: number, p: StepParams): Float64Array {
+export function collide(f: ArrayLike<number>, far: ArrayLike<number>, x: number, y: number, w: number, h: number, p: StepParams): Float64Array {
   let d = 0, jx = 0, jy = 0, sxx = 0, syy = 0, sxy = 0;
   for (let i = 0; i < 9; i++) {
     const v = f[i];
@@ -125,24 +128,21 @@ export function collide(f: ArrayLike<number>, x: number, w: number, p: StepParam
     ux *= U_MAX / speed;
     uy *= U_MAX / speed;
   }
-  let pxx = sxx - d / 3 - rho * ux * ux;
-  let pyy = syy - d / 3 - rho * uy * uy;
-  let pxy = sxy - rho * ux * uy;
-  let pmag = Math.sqrt(pxx * pxx + 2 * pxy * pxy + pyy * pyy);
-  if (pmag > PI_MAX) {
-    const k = PI_MAX / pmag;
-    pxx *= k;
-    pyy *= k;
-    pxy *= k;
-    pmag = PI_MAX;
+  // Shear stress beyond equilibrium: half the difference of the normal stresses, and the shear proper.
+  let a = 0.5 * (sxx - syy - rho * (ux * ux - uy * uy));
+  let k11 = sxy - rho * ux * uy;
+  let stress = Math.sqrt(2 * (a * a + k11 * k11));
+  if (stress > PI_MAX) {
+    a *= PI_MAX / stress;
+    k11 *= PI_MAX / stress;
+    stress = PI_MAX;
   }
-  const s = Math.max(0, (x - (w - 1 - p.sponge)) / p.sponge);
-  const tau0 = p.tau0 + 3 * SPONGE_NU * s * s;
-  const tau = 0.5 * (tau0 + Math.sqrt(tau0 * tau0 + (p.smag * pmag) / rho));
+  const tau = 0.5 * (p.tau0 + Math.sqrt(p.tau0 * p.tau0 + (p.smag * stress) / rho));
   const keep = 1 - 1 / tau;
-  for (let i = 0; i < 9; i++) {
-    const neq = wt[i] * 4.5 * ((cx[i] * cx[i] - 1 / 3) * pxx + 2 * cx[i] * cy[i] * pxy + (cy[i] * cy[i] - 1 / 3) * pyy);
-    out9[i] = eq(i, d, ux, uy) + keep * neq;
-  }
+  populations(out9, d, ux, uy, keep * a, keep * k11);
+  // Absorbing frame: strongest at the edge of the tunnel, gone `sponge` cells in.
+  const s = Math.max(0, (p.sponge - Math.min(x, y, w - 1 - x, h - 1 - y)) / Math.max(p.sponge, 1));
+  const pull = SPONGE_PULL * s * s;
+  for (let i = 0; i < 9; i++) out9[i] += pull * (far[i] - out9[i]);
   return out9;
 }

@@ -129,8 +129,8 @@ export async function createWebGPU(canvas: HTMLCanvasElement, look: Look): Promi
     },
 
     draw(p: DrawParams) {
-      // One smoke line roughly every 11 cells; a little is lost every step so old smoke fades.
-      device.queue.writeBuffer(dyeParams, 0, new Float32Array([p.steps, p.time, Math.round(h / 11), Math.pow(0.9994, p.steps)]));
+      // One smoke line roughly every 11 cells. Smoke thins out as it travels: about a quarter is gone after one tunnel length.
+      device.queue.writeBuffer(dyeParams, 0, new Float32Array([Math.max(0, p.steps), p.travel, Math.round(h / 11), p.steps < 0 ? 0 : Math.exp((-0.3 * p.uIn * p.steps) / w)]));
       const ratio = canvas.width / Math.max(1, canvas.clientWidth);
       device.queue.writeBuffer(lookParams, 0, new Float32Array([p.view, p.uIn, canvas.width / w, ratio, ...look.background, 1, ...look.solid, 1, ...look.rim, 1]));
       const encoder = device.createCommandEncoder();

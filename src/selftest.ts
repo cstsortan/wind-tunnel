@@ -52,7 +52,7 @@ async function check(name: string, make: (canvas: HTMLCanvasElement) => Promise<
     const forces = await backend.readForces();
     let forceError = 0;
     for (let k = 0; k < 6; k++) forceError = Math.max(forceError, Math.abs(forces![k] - expectForces[k]));
-    backend.draw({ view: 0, uIn: p.uIn, steps: 1, time: 0 });
+    backend.draw({ view: 0, uIn: p.uIn, steps: 1, travel: 0 });
     const result = { name, available: true, detail: backend.detail, worst, scale, forceError, force: Array.from(expectForces.slice(0, 6)), pass: worst < 2e-5 && forceError < 2e-4 };
     backend.destroy();
     return result;

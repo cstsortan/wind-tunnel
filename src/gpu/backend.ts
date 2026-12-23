@@ -5,10 +5,10 @@ export interface DrawParams {
   view: number;
   /** Wind speed, to scale the colours. */
   uIn: number;
-  /** Simulation steps since the last draw: how far the smoke has to travel. */
+  /** Simulation steps since the last draw: how far the smoke has to travel. -1 fills the tunnel with fresh smoke lines. */
   steps: number;
-  /** Seconds, for anything that animates. */
-  time: number;
+  /** How far the wind has blown since the start, in cells. The smoke pulses with it, so the pulses show the speed. */
+  travel: number;
 }
 
 /**

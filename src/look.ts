@@ -23,15 +23,26 @@ function ramp(out: Uint8Array, row: number, stops: Stop[]): void {
 
 const PAPER = '#17376f';
 
+// Smoke, by position across the tunnel: chalk white throughout.
+const SMOKE: Stop[] = [[0, '#f1f6ff'], [1, '#f1f6ff']];
+// Speed: still air is dark, fast air glows.
+const SPEED: Stop[] = [[0, '#0b1838'], [0.3, '#1c4da6'], [0.55, '#3fb4d2'], [0.8, '#f4e56e'], [1, '#ff8442']];
+// Pressure: suction is icy, push is hot, in between is plain paper.
+const PRESSURE: Stop[] = [[0, '#e8fcff'], [0.27, '#4fc4e6'], [0.5, PAPER], [0.73, '#dc5a3c'], [1, '#ffd58a']];
+// Spin: one way amber, the other way pale blue.
+const SPIN: Stop[] = [[0, '#ffe08a'], [0.25, '#e0962f'], [0.5, '#112a5c'], [0.75, '#46a5dc'], [1, '#e9fbff']];
+
+const css = (stops: Stop[]) => `linear-gradient(90deg, ${stops.map(([at, hex]) => `${hex} ${at * 100}%`).join(', ')})`;
+
+/** For the key shown with each colour view: what the two ends mean, and the ramp as CSS. */
+export const LEGENDS: [low: string, high: string, css: string][] = [
+  ['still', 'fast', css(SPEED)],
+  ['suction', 'push', css(PRESSURE)],
+  ['turning left', 'right', css(SPIN)],
+];
+
 export function makeLook(): Look {
   const ramps = new Uint8Array(256 * RAMP_ROWS * 4);
-  // Smoke, by position across the tunnel: chalk white throughout.
-  ramp(ramps, 0, [[0, '#f1f6ff'], [1, '#f1f6ff']]);
-  // Speed: still air is dark, fast air glows.
-  ramp(ramps, 1, [[0, '#0b1838'], [0.3, '#1c4da6'], [0.55, '#3fb4d2'], [0.8, '#f4e56e'], [1, '#ff8442']]);
-  // Pressure: suction is icy, push is hot, in between is plain paper.
-  ramp(ramps, 2, [[0, '#e8fcff'], [0.27, '#4fc4e6'], [0.5, PAPER], [0.73, '#dc5a3c'], [1, '#ffd58a']]);
-  // Spin: one way amber, the other way pale blue.
-  ramp(ramps, 3, [[0, '#ffe08a'], [0.25, '#e0962f'], [0.5, '#112a5c'], [0.75, '#46a5dc'], [1, '#e9fbff']]);
+  [SMOKE, SPEED, PRESSURE, SPIN].forEach((stops, row) => ramp(ramps, row, stops));
   return { ramps, background: rgb(PAPER), solid: rgb('#21488f'), rim: rgb('#f1f6ff') };
 }

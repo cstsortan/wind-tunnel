@@ -1,4 +1,4 @@
-import { MAX_OBJECTS, PI_MAX, RHO_MAX, RHO_MIN, SPONGE_NU, U_MAX } from '../sim/lattice';
+import { MAX_OBJECTS, PI_MAX, RHO_MAX, RHO_MIN, SPONGE_PULL, U_MAX } from '../sim/lattice';
 import { RAMP_ROWS } from './backend';
 
 // WebGPU shaders. They mirror src/sim/reference.ts line for line; read that first.
@@ -15,12 +15,32 @@ struct Params {
   size: vec2u,
 }
 const C = array<vec2i, 9>(vec2i(0, 0), vec2i(1, 0), vec2i(0, 1), vec2i(-1, 0), vec2i(0, -1), vec2i(1, 1), vec2i(-1, 1), vec2i(-1, -1), vec2i(1, -1));
-const WT = array<f32, 9>(4.0 / 9.0, 1.0 / 9.0, 1.0 / 9.0, 1.0 / 9.0, 1.0 / 9.0, 1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0, 1.0 / 36.0);
 const OPP = array<u32, 9>(0u, 3u, 4u, 1u, 2u, 7u, 8u, 5u, 6u);
 
-fn eqDev(i: u32, d: f32, u: vec2f) -> f32 {
-  let cu = dot(vec2f(C[i]), u);
-  return WT[i] * (d + (1.0 + d) * (3.0 * cu + 4.5 * cu * cu - 1.5 * dot(u, u)));
+// Populations (minus rest weights) from density, velocity and shear stress: see populations() in lattice.ts.
+fn populations(d: f32, u: vec2f, a: f32, k11: f32) -> array<f32, 9> {
+  let rho = 1.0 + d;
+  let k20 = rho / 3.0 + a;
+  let k02 = rho / 3.0 - a;
+  let m10 = rho * u.x;
+  let m01 = rho * u.y;
+  let m20 = d / 3.0 + a + rho * u.x * u.x;
+  let m02 = d / 3.0 - a + rho * u.y * u.y;
+  let m11 = k11 + rho * u.x * u.y;
+  let m21 = 2.0 * u.x * k11 + u.y * k20 + rho * u.x * u.x * u.y;
+  let m12 = 2.0 * u.y * k11 + u.x * k02 + rho * u.x * u.y * u.y;
+  let m22 = d / 9.0 - a * a / rho + u.x * u.x * k02 + u.y * u.y * k20 + 4.0 * u.x * u.y * k11 + rho * u.x * u.x * u.y * u.y;
+  return array<f32, 9>(
+    d - m20 - m02 + m22,
+    0.5 * (m10 + m20 - m12 - m22),
+    0.5 * (m01 + m02 - m21 - m22),
+    0.5 * (-m10 + m20 + m12 - m22),
+    0.5 * (-m01 + m02 + m21 - m22),
+    0.25 * (m11 + m12 + m21 + m22),
+    0.25 * (-m11 - m12 + m21 + m22),
+    0.25 * (m11 - m12 - m21 + m22),
+    0.25 * (-m11 + m12 - m21 + m22),
+  );
 }
 `;
 
@@ -41,18 +61,20 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
   var o: array<f32, 9>; // zero: still air, also what a solid cell holds
   let bits = u32(m.r * 255.0 + 0.5);
 
+  let far = populations(0.0, vec2f(P.wind, 0.0), 0.0, 0.0); // the plain oncoming wind
+
   // Streaming: pull each population from the neighbour it comes from.
   var f: array<f32, 9>;
   f[0] = src[cell];
   for (var i = 1u; i < 9u; i++) {
     let s = p - C[i];
     if ((bits & (1u << (i - 1u))) != 0u) { f[i] = src[OPP[i] * n + cell]; }
-    else if (s.x < 0 || s.y < 0 || s.y >= size.y) { f[i] = eqDev(i, 0.0, vec2f(P.wind, 0.0)); }
+    else if (s.x < 0 || s.y < 0 || s.y >= size.y) { f[i] = far[i]; }
     else if (s.x >= size.x) { f[i] = src[i * n + cell]; }
     else { f[i] = src[i * n + u32(s.y) * P.size.x + u32(s.x)]; }
   }
 
-  // Collision: regularised, with a Smagorinsky eddy viscosity.
+  // Collision: cumulant, with a Smagorinsky eddy viscosity.
   var d = 0.0; var jx = 0.0; var jy = 0.0; var sxx = 0.0; var syy = 0.0; var sxy = 0.0;
   for (var i = 0u; i < 9u; i++) {
     let c = vec2f(C[i]);
@@ -66,23 +88,20 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
     var u = vec2f(jx, jy) / rho;
     let speed = length(u);
     if (speed > ${f(U_MAX)}) { u *= ${f(U_MAX)} / speed; }
-    var pxx = sxx - d / 3.0 - rho * u.x * u.x;
-    var pyy = syy - d / 3.0 - rho * u.y * u.y;
-    var pxy = sxy - rho * u.x * u.y;
-    var pmag = sqrt(pxx * pxx + 2.0 * pxy * pxy + pyy * pyy);
-    if (pmag > ${f(PI_MAX)}) {
-      let k = ${f(PI_MAX)} / pmag;
-      pxx *= k; pyy *= k; pxy *= k; pmag = ${f(PI_MAX)};
+    var a = 0.5 * (sxx - syy - rho * (u.x * u.x - u.y * u.y));
+    var k11 = sxy - rho * u.x * u.y;
+    var stress = sqrt(2.0 * (a * a + k11 * k11));
+    if (stress > ${f(PI_MAX)}) {
+      a *= ${f(PI_MAX)} / stress; k11 *= ${f(PI_MAX)} / stress; stress = ${f(PI_MAX)};
     }
-    let s = max(0.0, (f32(p.x) - (f32(size.x) - 1.0 - P.sponge)) / P.sponge);
-    let tau0 = P.tau0 + 3.0 * ${f(SPONGE_NU)} * s * s;
-    let tau = 0.5 * (tau0 + sqrt(tau0 * tau0 + P.smag * pmag / rho));
+    let tau = 0.5 * (P.tau0 + sqrt(P.tau0 * P.tau0 + P.smag * stress / rho));
     let keep = 1.0 - 1.0 / tau;
-    for (var i = 0u; i < 9u; i++) {
-      let c = vec2f(C[i]);
-      let neq = WT[i] * 4.5 * ((c.x * c.x - 1.0 / 3.0) * pxx + 2.0 * c.x * c.y * pxy + (c.y * c.y - 1.0 / 3.0) * pyy);
-      o[i] = eqDev(i, d, u) + keep * neq;
-    }
+    o = populations(d, u, keep * a, keep * k11);
+    // Absorbing frame: strongest at the edge of the tunnel, gone P.sponge cells in.
+    let e = min(p, size - 1 - p);
+    let s = max(0.0, (P.sponge - f32(min(e.x, e.y))) / max(P.sponge, 1.0));
+    let pull = ${f(SPONGE_PULL)} * s * s;
+    for (var i = 0u; i < 9u; i++) { o[i] += pull * (far[i] - o[i]); }
   }
   for (var i = 0u; i < 9u; i++) { dst[i * n + cell] = o[i]; }
 }`;
@@ -172,7 +191,7 @@ fn main(@builtin(global_invocation_id) id: vec3u) {
  * and fed in as thin lines at the inlet.
  */
 export const DYE = /* wgsl */ `${FULLSCREEN}
-@group(0) @binding(0) var<uniform> A: vec4f; // steps since last draw, time, number of smoke lines, fade
+@group(0) @binding(0) var<uniform> A: vec4f; // steps since last draw, distance the wind has blown, number of smoke lines, fade
 @group(0) @binding(1) var smooth_: sampler;
 @group(0) @binding(2) var dyeTex: texture_2d<f32>;
 @group(0) @binding(3) var macroTex: texture_2d<f32>;
@@ -217,10 +236,10 @@ fn fs(in: VOut) -> @location(0) vec4f {
   let t = in.uv.y * A.z;
   let k = floor(t);
   let off = (fract(t) - 0.5) * grid.y / A.z; // cells from the middle of the nearest smoke line
-  let puff = 0.72 + 0.28 * sin(6.2832 * (A.y * 0.9 + hash(k)));
+  let puff = mix(0.42, 1.0, smoothstep(-0.5, 0.5, sin(6.2832 * (A.y / 46.0 + hash(k)))));
   let line = exp(-off * off / 0.9) * puff;
   let tint = textureSampleLevel(rampTex, smooth_, vec2f((k + 0.5) / A.z, 0.5 / ${RAMP_ROWS}.0), 0.0).rgb;
-  let inlet = 1.0 - smoothstep(1.0, 3.0, in.uv.x * grid.x);
+  let inlet = max(1.0 - smoothstep(1.0, 3.0, in.uv.x * grid.x), step(A.w, 0.0)); // fade 0: lines everywhere
   return mix(dye, vec4f(tint * line, line), inlet);
 }`;
 

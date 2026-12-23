@@ -4,7 +4,7 @@ import type { StepParams } from '../src/sim/lattice';
 import { buildMask } from '../src/sim/mask';
 import { ReferenceSim } from '../src/sim/reference';
 
-const params = (uIn: number, nu: number): StepParams => ({ uIn, tau0: 3 * nu + 0.5, smag: 0.5, sponge: 16 });
+const params = (uIn: number, nu: number, sponge = 12): StepParams => ({ uIn, tau0: 3 * nu + 0.5, smag: 0.5, sponge });
 
 describe('equilibrium', () => {
   it('carries the density, momentum and stress it was built from', () => {
@@ -45,11 +45,27 @@ describe('a sealed box of air', () => {
     const mass = () => sim.g.reduce((a, b) => a + b, 0);
     const before = mass();
     let moved = 0;
-    for (let s = 0; s < 400; s++) sim.step(mask, params(0, 0.01));
+    for (let s = 0; s < 400; s++) sim.step(mask, params(0, 0.01, 0));
     for (let cell = 0; cell < sim.n; cell++) moved = Math.max(moved, Math.abs(sim.macro(cell).ux));
     expect(Math.abs(mass() - before)).toBeLessThan(1e-4);
     expect(moved).toBeGreaterThan(1e-3); // still flowing, so the check above means something
     expect(moved).toBeLessThan(0.2);
+  });
+});
+
+describe('an empty tunnel at full wind', () => {
+  it('stays smooth: small ripples die out instead of growing', () => {
+    // The fastest, thinnest air the wind slider allows. A simpler collision rings here:
+    // a ripple three cells long grows until it is a third of the wind speed.
+    const w = 120, h = 40, u = 0.11;
+    const sim = new ReferenceSim(w, h);
+    sim.reset(u, 0);
+    for (let k = 0; k < sim.g.length; k++) sim.g[k] += 1e-5 * Math.sin(k * 12.9898);
+    const mask = buildMask(new Uint8Array(w * h), w, h);
+    for (let s = 0; s < 1500; s++) sim.step(mask, params(u, 0.0009));
+    let ripple = 0;
+    for (let cell = 0; cell < sim.n; cell++) ripple = Math.max(ripple, Math.abs(sim.macro(cell).uy));
+    expect(ripple).toBeLessThan(1e-5);
   });
 });
 

@@ -116,8 +116,8 @@ export function createWebGL2(canvas: HTMLCanvasElement, look: Look): Backend {
       pass(programs.macro, macro, cells);
 
       gl.useProgram(programs.dye.id);
-      // One smoke line roughly every 11 cells; a little is lost every step so old smoke fades.
-      gl.uniform4f(programs.dye.at('uA'), p.steps, p.time, Math.round(h / 11), Math.pow(0.9994, p.steps));
+      // One smoke line roughly every 11 cells. Smoke thins out as it travels: about a quarter is gone after one tunnel length.
+      gl.uniform4f(programs.dye.at('uA'), Math.max(0, p.steps), p.travel, Math.round(h / 11), p.steps < 0 ? 0 : Math.exp((-0.3 * p.uIn * p.steps) / w));
       pass(programs.dye, dye[1], { uDye: dye[0].tex[0], uMacro: macro.tex[0], uMask: mask, uRamps: ramps });
       dye.reverse();
 
