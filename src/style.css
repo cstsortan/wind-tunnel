@@ -406,7 +406,7 @@ input[type='range']::-moz-range-track {
 /* Wide screens: one strip along the bottom. */
 @media (min-width: 1200px) and (min-height: 561px) {
   .deck {
-    grid-template-columns: 300px minmax(240px, 1fr) 340px 380px;
+    grid-template-columns: minmax(0, 30fr) minmax(0, 28fr) minmax(0, 34fr) minmax(0, 38fr);
   }
 
   .row {

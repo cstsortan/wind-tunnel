@@ -18,6 +18,8 @@ const sizes = [
   { name: '360x780', engine: webkit, context: { ...iphone, viewport: { width: 360, height: 780 } } },
   { name: '430x932', engine: webkit, context: { ...iphone, viewport: { width: 430, height: 932 } } },
   { name: 'landscape-844x390', engine: webkit, context: { ...iphone, viewport: { width: 844, height: 390 } } },
+  { name: 'tablet-768x1024', engine: webkit, context: { ...devices['iPad Mini'], viewport: { width: 768, height: 1024 } } },
+  { name: 'desktop-1200x630', engine: webkit, context: { viewport: { width: 1200, height: 630 }, deviceScaleFactor: 1 } },
   { name: 'desktop-1440', engine: webkit, context: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 2 } },
   { name: 'desktop-1440-chromium', engine: chromium, context: { viewport: { width: 1440, height: 900 }, deviceScaleFactor: 1 } },
 ];
