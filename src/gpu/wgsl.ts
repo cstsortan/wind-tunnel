@@ -29,7 +29,7 @@ fn populations(d: f32, u: vec2f, a: f32, k11: f32) -> array<f32, 9> {
   let m11 = k11 + rho * u.x * u.y;
   let m21 = 2.0 * u.x * k11 + u.y * k20 + rho * u.x * u.x * u.y;
   let m12 = 2.0 * u.y * k11 + u.x * k02 + rho * u.x * u.y * u.y;
-  let m22 = d / 9.0 - a * a / rho + u.x * u.x * k02 + u.y * u.y * k20 + 4.0 * u.x * u.y * k11 + rho * u.x * u.x * u.y * u.y;
+  let m22 = d / 9.0 + (2.0 * k11 * k11 - a * a) / rho + u.x * u.x * k02 + u.y * u.y * k20 + 4.0 * u.x * u.y * k11 + rho * u.x * u.x * u.y * u.y;
   return array<f32, 9>(
     d - m20 - m02 + m22,
     0.5 * (m10 + m20 - m12 - m22),

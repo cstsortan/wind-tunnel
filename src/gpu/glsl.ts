@@ -35,7 +35,7 @@ void populations(float d, vec2 u, float a, float k11, out float o[9]) {
   float m11 = k11 + rho * u.x * u.y;
   float m21 = 2.0 * u.x * k11 + u.y * k20 + rho * u.x * u.x * u.y;
   float m12 = 2.0 * u.y * k11 + u.x * k02 + rho * u.x * u.y * u.y;
-  float m22 = d / 9.0 - a * a / rho + u.x * u.x * k02 + u.y * u.y * k20 + 4.0 * u.x * u.y * k11 + rho * u.x * u.x * u.y * u.y;
+  float m22 = d / 9.0 + (2.0 * k11 * k11 - a * a) / rho + u.x * u.x * k02 + u.y * u.y * k20 + 4.0 * u.x * u.y * k11 + rho * u.x * u.x * u.y * u.y;
   o[0] = d - m20 - m02 + m22;
   o[1] = 0.5 * (m10 + m20 - m12 - m22);
   o[2] = 0.5 * (m01 + m02 - m21 - m22);

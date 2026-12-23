@@ -32,7 +32,7 @@ export function populations(out: Float64Array, d: number, ux: number, uy: number
   const m11 = k11 + rho * ux * uy;
   const m21 = 2 * ux * k11 + uy * k20 + rho * ux * ux * uy;
   const m12 = 2 * uy * k11 + ux * k02 + rho * ux * uy * uy;
-  const m22 = d / 9 - (a * a) / rho + ux * ux * k02 + uy * uy * k20 + 4 * ux * uy * k11 + rho * ux * ux * uy * uy;
+  const m22 = d / 9 + (2 * k11 * k11 - a * a) / rho + ux * ux * k02 + uy * uy * k20 + 4 * ux * uy * k11 + rho * ux * ux * uy * uy;
   out[0] = d - m20 - m02 + m22;
   out[1] = 0.5 * (m10 + m20 - m12 - m22);
   out[2] = 0.5 * (m01 + m02 - m21 - m22);
