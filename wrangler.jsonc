@@ -1,0 +1,11 @@
+{
+  // Static site: the built files in dist are served as they are.
+  "name": "wind-tunnel",
+  "compatibility_date": "2026-12-01",
+  "assets": {
+    "directory": "dist",
+    // A file that is not there is a 404, not the front page.
+    "not_found_handling": "none"
+  },
+  "routes": [{ "pattern": "wind-tunnel.tsortanidis.app", "custom_domain": true }]
+}
