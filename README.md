@@ -15,7 +15,7 @@ runs on the graphics chip of a phone, with a live drag number.
 - Draw walls with a finger or the mouse. An outline that closes up becomes a solid body.
 - Erase, drag a whole shape somewhere else, or clear the tunnel.
 - Start from a ready-made shape: a race car, a wing, a cyclist, a bridge deck, or a ball next to a teardrop of the same thickness.
-- Tilt the wing and watch it stall.
+- Tilt the wing too far and watch the air let go of it.
 - Turn the wind up and down.
 - Look at smoke streaks, speed, pressure, or spin.
 - Read the drag of every shape, and the lift of the wing, as the air settles.
