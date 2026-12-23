@@ -10,7 +10,8 @@
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
     "test": "vitest run",
-    "check": "tsc --noEmit && vitest run"
+    "check": "tsc --noEmit && vitest run",
+    "check:mobile": "node tests/mobile.mjs"
   },
   "devDependencies": {
     "@webgpu/types": "^0.1.74",
