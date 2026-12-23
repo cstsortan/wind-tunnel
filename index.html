@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>Pocket wind tunnel: draw a shape, watch the wind</title>
+    <meta name="description" content="Draw any shape and watch the air bend around it. A real fluid simulation running on your phone's graphics chip, with a live drag number." />
+    <meta name="theme-color" content="#102a58" />
+    <meta property="og:title" content="Pocket wind tunnel" />
+    <meta property="og:description" content="Draw any shape and watch the air bend around it. A real fluid simulation in your browser." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://wind-tunnel.tsortanidis.app/" />
+    <meta property="og:image" content="https://wind-tunnel.tsortanidis.app/og.jpg" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="preload" href="/fonts/routed-gothic.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="stylesheet" href="/src/style.css" />
+    <script defer src="https://umami-837106632898.us-central1.run.app/app.js" data-website-id="7d63359c-2726-4a98-8d02-cf3e717a95f3" data-domains="wind-tunnel.tsortanidis.app"></script>
+  </head>
+  <body>
+    <div class="app">
+      <header class="bar">
+        <h1 class="name">Pocket wind tunnel</h1>
+        <button class="plain" id="about-open" type="button">How it works</button>
+      </header>
+
+      <main class="stage" id="stage">
+        <canvas id="tunnel" aria-label="Wind tunnel. Draw on it to put a shape in the wind."></canvas>
+        <div class="callouts" id="callouts" aria-live="off"></div>
+        <div class="hint" id="hint">
+          <svg viewBox="0 0 150 46" aria-hidden="true"><path d="M8 25 C 20 4, 66 2, 96 14 C 116 21, 132 26, 144 27 C 128 31, 112 36, 94 40 C 62 46, 16 44, 8 25 Z" /></svg>
+          <p>Draw your own shape here</p>
+        </div>
+        <div class="legend" id="legend" hidden><span id="legend-low"></span><i id="legend-ramp"></i><span id="legend-high"></span></div>
+        <label class="tilt" id="tilt" hidden>
+          <span>Tilt</span>
+          <input type="range" id="tilt-range" min="-6" max="30" step="1" value="6" />
+          <output id="tilt-out">6°</output>
+        </label>
+        <p class="notice" id="notice" hidden></p>
+      </main>
+
+      <section class="deck" aria-label="Controls">
+        <div class="row tools">
+          <button type="button" data-tool="draw" aria-pressed="true">Draw</button>
+          <button type="button" data-tool="erase" aria-pressed="false">Erase</button>
+          <button type="button" data-tool="move" aria-pressed="false">Move</button>
+          <button type="button" id="clear">Clear</button>
+        </div>
+        <label class="row wind">
+          <span>Wind</span>
+          <input type="range" id="wind" min="0" max="100" step="1" value="55" aria-valuetext="moderate" />
+          <output id="wind-out">breeze</output>
+        </label>
+        <div class="row views" role="group" aria-label="What to show">
+          <button type="button" data-view="0" aria-pressed="true">Smoke</button>
+          <button type="button" data-view="1" aria-pressed="false">Speed</button>
+          <button type="button" data-view="2" aria-pressed="false">Pressure</button>
+          <button type="button" data-view="3" aria-pressed="false">Spin</button>
+        </div>
+        <div class="row shapes" id="shapes" role="group" aria-label="Ready-made shapes"></div>
+      </section>
+    </div>
+
+    <dialog id="about" aria-labelledby="about-title">
+      <article>
+        <header>
+          <h2 id="about-title">How it works</h2>
+          <form method="dialog"><button class="plain" type="submit">Close</button></form>
+        </header>
+        <p>This is a real fluid simulation, running on the graphics chip of the device in your hand. Nothing is sent to a server.</p>
+
+        <h3>What it computes</h3>
+        <p>The tunnel is a grid of small cells. In each cell the air is nine numbers: how much of it is heading towards each of the eight neighbouring cells, and how much is staying put. Every step, each cell hands those amounts on to its neighbours and then lets them even out towards balance. That is the lattice Boltzmann method, from the same family of methods that engineers and researchers use to study air around cars, buildings and aircraft.</p>
+        <p>A shape you draw becomes cells the air bounces back from. The smoke is carried along by the wind the simulation has worked out.</p>
+
+        <h3>The drag number</h3>
+        <p>Every bit of air that bounces off your shape gives it a small push. Adding the pushes up gives the force on the shape. Dividing by the pressure of the wind and by the height of the shape as the wind sees it gives the drag coefficient, the number engineers use to compare shapes. Lower means slipperier. Lift is the same sum taken upwards, divided by the length of the wing.</p>
+
+        <h3>What is real and what is simplified</h3>
+        <ul>
+          <li><strong>It is flat.</strong> The air can only pass above and below your shape, never around its sides. A circle here is a long pipe seen end on, not a ball, and drag numbers come out higher than for a real object in 3D.</li>
+          <li><strong>The air is thicker than real air.</strong> A real car meets the air at a Reynolds number in the millions. This tunnel reaches a few thousand at full wind. Wakes and eddies are the right kind, but the fine turbulence of real air is missing. At high wind a standard model (Smagorinsky) stands in for swirls smaller than a cell.</li>
+          <li><strong>The walls are close.</strong> The tunnel is only a few shape-heights tall, so the air is squeezed past the shape and drag reads high. Real tunnels correct for this; this one shows the raw reading.</li>
+          <li><strong>Surfaces are staircases.</strong> Shapes are built from square cells.</li>
+        </ul>
+        <p>So compare your shapes with each other. Do not certify an aircraft with it.</p>
+
+        <h3>Running now</h3>
+        <p id="stats">Starting up.</p>
+
+        <h3>Credits</h3>
+        <p>Made by <a href="https://tsortanidis.app">Christos Tsortanidis</a>, app no. 3 of a new app almost every day. The code is open source under the MIT licence at <a href="https://github.com/cstsortan/wind-tunnel">github.com/cstsortan/wind-tunnel</a>.</p>
+        <p>Method: lattice Boltzmann on the D2Q9 lattice with a regularised collision (Latt and Chopard, 2006), a Smagorinsky eddy viscosity (Hou and others, 1996) and momentum-exchange forces (Ladd, 1994). The wing is a NACA 4415 section. Lettering: Routed Gothic by Darren Embry, SIL Open Font License.</p>
+      </article>
+    </dialog>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>
