@@ -2,6 +2,7 @@ import type { Backend } from './gpu/backend';
 import { createWebGL2 } from './gpu/webgl2';
 import { createWebGPU } from './gpu/webgpu';
 import { LEGENDS, makeLook } from './look';
+import { populations } from './sim/lattice';
 import type { StepParams } from './sim/lattice';
 import { buildMask } from './sim/mask';
 import { PRESETS, presetScale, stampShape } from './shapes/presets';
@@ -33,6 +34,7 @@ let wind = 0; // current wind speed in cells per step, eased towards the slider
 let prime = true; // fill the tunnel with smoke lines on the next frame
 let baseSteps = 12, steps = 12, budget = 0, frameMs = 16.7, frames = 0, last = 0, travel = 0;
 let extents: Extent[] = [];
+let narrow = 1; // what the forces are multiplied by to allow for the shapes narrowing the tunnel
 let settleUntil = 0; // forces are not shown until the air has settled after a change
 const averages = new Map<number, { drag: number; lift: number; n: number }>();
 const labels = new Map<number, HTMLElement>();
@@ -94,7 +96,12 @@ function layout(fresh = false): void {
   backend.resize(world.w, world.h, 3);
   world.dirty = true;
   baseSteps = steps = Math.max(6, Math.min(30, Math.round((world.w - 2 * world.margin) / 21)));
-  wind = 0;
+  // Start with the wind already blowing everywhere, so the first thing on screen is a steady stream.
+  wind = physics().target;
+  const blowing = populations(new Float64Array(9), 0, wind, 0), n = world.w * world.h;
+  const state = new Float32Array(9 * n);
+  for (let i = 0; i < 9; i++) state.fill(blowing[i], i * n, (i + 1) * n);
+  backend.setState(state);
   prime = true;
   syncTilt();
 }
@@ -109,7 +116,12 @@ function frame(now: number): void {
     backend.setMask(buildMask(world.ids, world.w, world.h, maskBytes));
     world.dirty = false;
     extents = world.extents();
-    settleUntil = now + 900;
+    // Shapes take up part of the tunnel's height, so the air squeezing past them runs faster than
+    // the wind, and pushes harder. The usual correction: scale forces by (share left open) squared.
+    let rows = 0;
+    for (let y = 0; y < world.h; y++) if (world.ids.subarray(y * world.w, (y + 1) * world.w).some(Boolean)) rows++;
+    narrow = (1 - rows / world.h) ** 2;
+    settleUntil = now + 1400;
     averages.clear();
   }
 
@@ -122,6 +134,11 @@ function frame(now: number): void {
   }
 
   const p = physics();
+  if (Math.abs(p.target - wind) > 0.03 * p.target) {
+    // The wind is changing: forces lag behind it, so the numbers would mislead for a moment.
+    settleUntil = now + 900;
+    averages.clear();
+  }
   wind += (p.target - wind) * (1 - Math.exp(-dt / 350));
   p.uIn = wind;
   budget = Math.min(budget + (steps * dt) / 16.667, steps * 2);
@@ -160,15 +177,16 @@ function showForces(forces: Float32Array, now: number): void {
     const isWing = world.wing?.id === e.id;
     let text = isWing ? 'lift <b>…</b><br>drag <b>…</b>' : 'drag <b>…</b>';
     if (settled) {
-      // Drag is divided by the height the wind sees, lift by the length of the wing.
-      const drag = forces[(e.id - 1) * 2] / (q * tall), lift = -forces[(e.id - 1) * 2 + 1] / (q * long);
+      // Drag is divided by the height the wind sees. A wing's drag and lift are both divided by its length, as is the custom.
+      const drag = (narrow * forces[(e.id - 1) * 2]) / (q * (isWing ? long : tall)), lift = (narrow * -forces[(e.id - 1) * 2 + 1]) / (q * long);
       const a = averages.get(e.id) ?? { drag, lift, n: 0 };
       const k = Math.max(0.05, 1 / ++a.n);
       a.drag += (drag - a.drag) * k;
       a.lift += (lift - a.lift) * k;
       averages.set(e.id, a);
-      text = `drag <b>${a.drag.toFixed(2)}</b>`;
-      if (isWing) text = `lift <b>${a.lift.toFixed(2)}</b><br>${text}`;
+      const show = (v: number) => (Math.abs(v) < 0.005 ? 0 : v).toFixed(2); // never "-0.00"
+      text = `drag <b>${show(a.drag)}</b>`;
+      if (isWing) text = `lift <b>${show(a.lift)}</b><br>${text}`;
     }
     if (label.innerHTML !== text) label.innerHTML = text;
   }
@@ -310,7 +328,7 @@ for (const item of PRESETS) {
   // The icon is the shape itself, drawn small.
   const icon = document.createElement('canvas');
   const grid = { w: 104, h: 60, ids: new Uint8Array(104 * 60) };
-  const scale = presetScale({ ...item, fit: [0.92, 0.88] }, grid.w, grid.h);
+  const scale = presetScale({ ...item, fit: [0.92, item.shapes.length > 1 ? 0.7 : 0.88] }, grid.w, grid.h);
   for (const shape of item.shapes) stampShape(grid, shape, 1, grid.w / 2, grid.h * (item.shapes.length > 1 ? shape.at : 0.5), scale, 0);
   icon.width = grid.w;
   icon.height = grid.h;

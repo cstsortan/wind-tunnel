@@ -13,7 +13,7 @@
     <meta property="og:image" content="https://wind-tunnel.tsortanidis.app/og.jpg" />
     <meta name="twitter:card" content="summary_large_image" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
-    <link rel="preload" href="/fonts/routed-gothic.ttf" as="font" type="font/ttf" crossorigin />
+    <link rel="preload" href="/src/fonts/routed-gothic.ttf" as="font" type="font/ttf" crossorigin />
     <link rel="stylesheet" href="/src/style.css" />
     <script defer src="https://umami-837106632898.us-central1.run.app/app.js" data-website-id="7d63359c-2726-4a98-8d02-cf3e717a95f3" data-domains="wind-tunnel.tsortanidis.app"></script>
   </head>
@@ -75,13 +75,13 @@
         <p>A shape you draw becomes cells the air bounces back from. The smoke is carried along by the wind the simulation has worked out.</p>
 
         <h3>The drag number</h3>
-        <p>Every bit of air that bounces off your shape gives it a small push. Adding the pushes up gives the force on the shape. Dividing by the pressure of the wind and by the height of the shape as the wind sees it gives the drag coefficient, the number engineers use to compare shapes. Lower means slipperier. Lift is the same sum taken upwards, divided by the length of the wing.</p>
+        <p>Every bit of air that bounces off your shape gives it a small push. Adding the pushes up gives the force on the shape. Dividing by the pressure of the wind and by the height of the shape as the wind sees it gives the drag coefficient, the number engineers use to compare shapes. Lower means slipperier. For the wing, lift is the same sum taken upwards, and both of its numbers are divided by the length of the wing instead, as is the custom for wings.</p>
 
         <h3>What is real and what is simplified</h3>
         <ul>
           <li><strong>It is flat.</strong> The air can only pass above and below your shape, never around its sides. A circle here is a long pipe seen end on, not a ball, and drag numbers come out higher than for a real object in 3D.</li>
           <li><strong>The air is thicker than real air.</strong> A real car meets the air at a Reynolds number in the millions. This tunnel reaches a few thousand at full wind. Wakes and eddies are the right kind, but the fine turbulence of real air is missing. At high wind a standard model (Smagorinsky) stands in for swirls smaller than a cell.</li>
-          <li><strong>The walls are close.</strong> The tunnel is only a few shape-heights tall, so the air is squeezed past the shape and drag reads high. Real tunnels correct for this; this one shows the raw reading.</li>
+          <li><strong>The walls are close.</strong> The tunnel is only a few shape-heights tall, so the air is squeezed past the shape and pushes harder than open air would. The numbers are scaled down for this with the simple rule that wind tunnel engineers start from. It is a rough correction, and rougher the bigger the shape.</li>
           <li><strong>Surfaces are staircases.</strong> Shapes are built from square cells.</li>
         </ul>
         <p>So compare your shapes with each other. Do not certify an aircraft with it.</p>
@@ -91,7 +91,7 @@
 
         <h3>Credits</h3>
         <p>Made by <a href="https://tsortanidis.app">Christos Tsortanidis</a>, app no. 3 of a new app almost every day. The code is open source under the MIT licence at <a href="https://github.com/cstsortan/wind-tunnel">github.com/cstsortan/wind-tunnel</a>.</p>
-        <p>Method: lattice Boltzmann on the D2Q9 lattice with a regularised collision (Latt and Chopard, 2006), a Smagorinsky eddy viscosity (Hou and others, 1996) and momentum-exchange forces (Ladd, 1994). The wing is a NACA 4415 section. Lettering: Routed Gothic by Darren Embry, SIL Open Font License.</p>
+        <p>Method: lattice Boltzmann on the D2Q9 lattice with a cumulant collision (Geier and others, 2015), a Smagorinsky eddy viscosity (Hou and others, 1996) and momentum-exchange forces (Ladd, 1994). The wing is a NACA 4415 section. Lettering: Routed Gothic by Darren Embry, SIL Open Font License.</p>
       </article>
     </dialog>
 

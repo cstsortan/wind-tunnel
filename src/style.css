@@ -3,7 +3,7 @@
 
 @font-face {
   font-family: 'Routed Gothic';
-  src: url('/fonts/routed-gothic.ttf') format('truetype');
+  src: url('./fonts/routed-gothic.ttf') format('truetype');
   font-display: swap;
 }
 
@@ -426,17 +426,27 @@ input[type='range']::-moz-range-track {
 /* A phone on its side: controls in a column on the right. */
 @media (orientation: landscape) and (max-height: 560px) {
   .app {
-    grid-template: 'stage bar' auto 'stage deck' minmax(0, 1fr) / minmax(0, 1fr) calc(280px + env(safe-area-inset-right));
+    grid-template: 'stage bar' auto 'stage deck' minmax(0, 1fr) / minmax(0, 1fr) calc(300px + env(safe-area-inset-right));
   }
 
   .bar {
     min-height: 44px;
     padding-left: 12px;
     border-left: 1px solid var(--rule);
+    white-space: nowrap;
   }
 
   .name {
-    font-size: 17px;
+    font-size: 16px;
+    letter-spacing: 0.04em;
+  }
+
+  .plain {
+    padding: 0 8px;
+  }
+
+  .row > button {
+    padding: 0 2px;
   }
 
   .deck {
